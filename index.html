@@ -19,6 +19,8 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 .empty{text-align:center;padding:22px;color:var(--muted)}.top-actions{display:flex;gap:8px}.hidden{display:none!important}.error{color:var(--danger);font-size:13px;margin-top:10px;white-space:pre-wrap}
 .notice{font-size:12px;color:var(--muted);line-height:1.5}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
 .auth{max-width:440px;margin:10vh auto}.smallbtn{padding:8px 10px;font-size:12px}.inlineform{display:grid;grid-template-columns:1fr 1fr;gap:9px}.inlineform button{grid-column:1/-1}
+
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.actions button{min-height:40px}.danger{background:#412733;color:#ffb5b5}.entry .actions{margin-top:8px}.entry .row{align-items:flex-start}.entry .delta{text-align:right;white-space:nowrap}button:disabled,select:disabled,input:disabled{opacity:.5;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:3px}dialog{border:1px solid var(--line);border-radius:20px;padding:20px;background:var(--panel);color:#f4f7fb;width:min(440px,calc(100% - 32px));max-height:90vh;overflow:auto}dialog::backdrop{background:#0009}dialog h2{margin-bottom:8px}dialog .actions button{flex:1}dialog .primary{margin:0;width:auto}.success{color:var(--accent);font-size:13px;margin-top:10px}.error:empty,.success:empty{display:none}.entry{display:block}.entry .muted{margin-top:4px} 
 </style></head>
 <body><main>
 <header><div><h1>My Km <span style="color:var(--accent)">●</span></h1><div class="muted">Il diario dei chilometri delle tue auto</div></div><div class="top-actions"><span id="status" class="pill">Non connesso</span><button id="logout" class="secondary smallbtn hidden">Esci</button></div></header>
@@ -30,65 +32,181 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 <div class="card"><div class="row"><h2>Le mie auto</h2><span class="pill" id="carCount">0 auto</span></div>
 <label for="carSelect">Seleziona veicolo</label><select id="carSelect"></select>
 <div id="carInfo" class="muted" style="margin-top:8px"></div>
-<details style="margin-top:16px"><summary style="cursor:pointer;color:var(--accent);font-weight:700">＋ Aggiungi un'auto</summary>
-<form id="carForm" class="inlineform" style="margin-top:10px"><div><label for="carName">Nome / modello</label><input id="carName" placeholder="Es. Fiat 500" required maxlength="60"></div><div><label for="plate">Targa (facoltativa)</label><input id="plate" placeholder="AB123CD" maxlength="12"></div><button class="primary" type="submit">Salva auto</button></form><div id="carmessage" class="error"></div></details>
+<div class="actions" id="vehicleActions"><button id="editCar" class="secondary" type="button">Modifica auto</button><button id="deleteCar" class="danger" type="button">Elimina auto</button></div><div id="carmessage" class="error" role="alert"></div><div id="carSuccess" class="success" role="status"></div><details id="addCarDetails" style="margin-top:16px"><summary style="cursor:pointer;color:var(--accent);font-weight:700">＋ Aggiungi un'auto</summary>
+<form id="carForm" class="inlineform" style="margin-top:10px"><div><label for="carName">Nome / modello</label><input id="carName" placeholder="Es. Fiat 500" required maxlength="60"></div><div><label for="plate">Targa (facoltativa)</label><input id="plate" placeholder="AB123CD" maxlength="12"></div><button class="primary" type="submit">Salva auto</button></form></details>
 </div>
 <div class="card hero"><div class="muted">Ultima lettura del veicolo selezionato</div><div class="big" id="latest">— km</div><div class="muted" id="latestDate">Nessuna lettura ancora</div>
 <div class="grid"><div class="stat"><div class="muted">Percorsi registrati</div><strong id="total">0 km</strong></div><div class="stat"><div class="muted">Letture salvate</div><strong id="count">0</strong></div></div></div>
 <div class="card"><h2>Registra una lettura</h2><form id="entryForm"><label for="km">Chilometri indicati sul contachilometri</label><input id="km" type="number" min="0" step="1" inputmode="numeric" placeholder="Es. 48750" required><button class="primary" type="submit">Salva lettura</button></form>
-<div class="notice" style="margin-top:10px">Data e ora vengono aggiunte automaticamente. I chilometri percorsi vengono calcolati separatamente per ogni auto.</div><div id="entrymsg" class="error"></div></div>
+<div class="notice" style="margin-top:10px">Data e ora vengono aggiunte automaticamente. I chilometri percorsi vengono calcolati separatamente per ogni auto.</div><div id="entrymsg" class="error" role="alert"></div><div id="entrySuccess" class="success" role="status"></div></div>
 <div class="card"><div class="row"><h2>Storico letture</h2><button id="refresh" class="secondary smallbtn">Aggiorna</button></div><div id="history"><div class="empty">Caricamento…</div></div></div>
 <p class="notice">Le auto e le letture sono salvate nel cloud sul tuo account. La data/ora è generata dal database e mostrata nel fuso orario locale.</p>
 </section></main>
+<dialog id="editDialog" aria-labelledby="editTitle"><form id="editForm"><h2 id="editTitle"></h2><div id="editCarFields"><label for="editName">Nome / modello</label><input id="editName" maxlength="60"><label for="editPlate">Targa (facoltativa)</label><input id="editPlate" maxlength="12"></div><div id="editReadingFields"><label for="editKm">Chilometri</label><input id="editKm" type="number" step="1" min="0" inputmode="numeric"><p class="notice" id="editDate"></p></div><div class="error" role="alert" id="editError"></div><div class="actions"><button type="button" class="secondary" id="cancelEdit">Annulla</button><button type="submit" class="primary" id="saveEdit">Salva modifiche</button></div></form></dialog>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SUPABASE_URL='https://nqnarmmrtygooezwaqqm.supabase.co', SUPABASE_ANON_KEY='sb_publishable_p_hdXod0fBVI1QU6AGzJdQ_GCgJ_Ws2';
-const configured=true;
-const $=id=>document.getElementById(id);let supabase,currentUser,vehicles=[],selectedId=null,rows=[];
-function msg(id,t=''){ $(id).textContent=t } function fmt(n){return new Intl.NumberFormat('it-IT').format(n)}
-function dateFmt(v){return new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))}
-function logged(on){$('auth').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on);$('status').textContent=on?'Connesso':'Non connesso'}
+const $=id=>document.getElementById(id);
+const supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
+let user=null,vehicles=[],selectedId=null,rows=[],busy=false,ready=false,edit=null,epoch=0;
+const msg=(id,t='')=>$(id).textContent=t;
+const fmt=n=>new Intl.NumberFormat('it-IT').format(n);
+const dateFmt=v=>new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
+const car=()=>vehicles.find(v=>v.id===selectedId);
+const validKm=v=>v.trim()!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0;
+function controls(){
+  $('app').querySelectorAll('button,input,select').forEach(el=>el.disabled=busy);
+  $('editCar').disabled=$('deleteCar').disabled=busy||!car()||!ready;
+  $('km').disabled=$('entryForm').querySelector('button').disabled=busy||!car()||!ready;
+  $('history').querySelectorAll('button').forEach(b=>b.disabled=busy||!ready);
+  $('saveEdit').disabled=$('cancelEdit').disabled=busy;
+  $('signup').disabled=$('signin').disabled=$('logout').disabled=busy;
+}
+function resetMessages(){['carmessage','carSuccess','entrymsg','entrySuccess','editError'].forEach(id=>msg(id))}
+async function allRows(table,fields,owner,filter={}){
+  const found=[];const size=500;
+  for(let offset=0;;offset+=size){
+    let q=supabase.from(table).select(fields).eq('user_id',owner);
+    for(const [k,v] of Object.entries(filter))q=q.eq(k,v);
+    q=table==='vehicles'?q.order('created_at',{ascending:true}):q.order('recorded_at',{ascending:false});
+    const {data,error}=await q.order('id',{ascending:true}).range(offset,offset+size-1);
+    if(error)throw error;
+    found.push(...data);if(data.length<size)return found;
+  }
+}
+function renderCars(){
+  msg('carCount',vehicles.length+' auto');$('carSelect').replaceChildren();
+  for(const v of vehicles){const o=document.createElement('option');o.value=v.id;o.textContent=v.name+(v.plate?' · '+v.plate:'');$('carSelect').append(o)}
+  if(!car())selectedId=vehicles[0]?.id||null;
+  if(selectedId)$('carSelect').value=selectedId;
+  msg('carInfo',car()?.plate?'Targa: '+car().plate:car()?'':'Aggiungi la tua prima auto per iniziare.');
+  $('vehicleActions').classList.toggle('hidden',!car());controls();
+}
 async function loadVehicles(){
- const {data,error}=await supabase.from('vehicles').select('id,name,plate,created_at').order('created_at',{ascending:true});
- if(error){msg('carmessage',error.message);return}
- vehicles=data||[];$('carCount').textContent=vehicles.length+' '+(vehicles.length===1?'auto':'auto');
- $('carSelect').innerHTML='';vehicles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name+(v.plate?' · '+v.plate:'');$('carSelect').append(o)});
- if(!vehicles.length){selectedId=null;$('carInfo').textContent='Aggiungi la tua prima auto per iniziare.';render();return}
- if(!vehicles.some(v=>v.id===selectedId))selectedId=vehicles[0].id;
- $('carSelect').value=selectedId;const v=vehicles.find(x=>x.id===selectedId);$('carInfo').textContent=v.plate?'Targa: '+v.plate:'';
- await loadReadings();
+  const owner=user?.id, gen=epoch;if(!owner)return;
+  ready=false;controls();
+  const data=await allRows('vehicles','id,name,plate,created_at',owner);
+  if(gen!==epoch)return;
+  vehicles=data;renderCars();await loadReadings();
 }
 async function loadReadings(){
- if(!selectedId){rows=[];render();return}
- const {data,error}=await supabase.from('readings').select('id,odometer_km,recorded_at').eq('vehicle_id',selectedId).order('recorded_at',{ascending:false});
- if(error){msg('entrymsg',error.message);return}rows=data||[];render();
+  const owner=user?.id, vehicle=selectedId, gen=epoch;
+  ready=false;rows=[];render();
+  if(!owner||!vehicle){ready=true;render();return}
+  const data=await allRows('readings','id,odometer_km,recorded_at',owner,{vehicle_id:vehicle});
+  if(epoch!==gen||selectedId!==vehicle)return;
+  rows=data;ready=true;render();
 }
 function render(){
- const latest=rows[0];$('latest').textContent=latest?fmt(latest.odometer_km)+' km':'— km';$('latestDate').textContent=latest?dateFmt(latest.recorded_at):'Nessuna lettura ancora';
- const asc=[...rows].reverse(),total=asc.length>1?asc[asc.length-1].odometer_km-asc[0].odometer_km:0;
- $('total').textContent=fmt(Math.max(0,total))+' km';$('count').textContent=rows.length;$('history').innerHTML='';
- if(!rows.length){$('history').innerHTML='<div class="empty">Nessuna lettura per questa auto. Inserisci il primo valore.</div>';return}
- rows.forEach((r,i)=>{const older=rows[i+1],diff=older?r.odometer_km-older.odometer_km:null,div=document.createElement('div');div.className='entry row';
- const left=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('div');strong.textContent=fmt(r.odometer_km)+' km';small.className='muted';small.textContent=dateFmt(r.recorded_at);left.append(strong,small);
- const right=document.createElement('div');right.className='delta';right.textContent=diff===null?'Prima lettura':(diff>=0?'+':'')+fmt(diff)+' km';div.append(left,right);$('history').append(div)});
+  const latest=rows[0];msg('latest',latest?fmt(latest.odometer_km)+' km':'— km');
+  msg('latestDate',latest?dateFmt(latest.recorded_at):ready?'Nessuna lettura ancora':'Caricamento…');
+  const total=rows.length>1?Number(latest.odometer_km)-Number(rows[rows.length-1].odometer_km):0;
+  msg('total',fmt(total)+' km');msg('count',rows.length);
+  $('history').replaceChildren();
+  if(!rows.length){const el=document.createElement('div');el.className='empty';el.textContent=!ready?'Caricamento…':selectedId?'Nessuna lettura per questa auto. Inserisci il primo valore.':'Aggiungi un’auto per iniziare.';$('history').append(el)}
+  rows.forEach((r,i)=>{
+    const older=rows[i+1],diff=older?Number(r.odometer_km)-Number(older.odometer_km):null;
+    const div=document.createElement('div');div.className='entry';
+    const line=document.createElement('div');line.className='row';
+    const left=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('div');
+    strong.textContent=fmt(r.odometer_km)+' km';small.className='muted';small.textContent=dateFmt(r.recorded_at);left.append(strong,small);
+    const right=document.createElement('div');right.className='delta';right.textContent=diff===null?'Prima lettura':(diff>=0?'+':'')+fmt(diff)+' km';line.append(left,right);
+    const actions=document.createElement('div');actions.className='actions';
+    for(const [name,cls,fn] of [['Modifica','secondary',()=>openEdit('reading',r)],['Elimina','danger',()=>deleteReading(r)]]){
+      const b=document.createElement('button');b.type='button';b.className=cls+' smallbtn';b.textContent=name;b.setAttribute('aria-label',name+' lettura '+fmt(r.odometer_km)+' km del '+dateFmt(r.recorded_at));b.onclick=fn;actions.append(b);
+    }
+    div.append(line,actions);$('history').append(div);
+  });controls();
 }
-async function init(){if(!configured){msg('authmsg','Configura URL e chiave Supabase seguendo il file README incluso nel progetto.');return}
- supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data:{session}}=await supabase.auth.getSession();
- if(session){currentUser=session.user;logged(true);await loadVehicles()}
- supabase.auth.onAuthStateChange(async(_e,s)=>{currentUser=s?.user||null;logged(!!currentUser);if(currentUser)setTimeout(()=>loadVehicles(),0)});
+async function run(task,errorId){
+  if(busy||!user)return;
+  busy=true;controls();msg(errorId);
+  try{await task()}catch(e){msg(errorId==='editError'&&!$('editDialog').open?'entrymsg':errorId,e?.message||'Operazione non riuscita. Riprova.');if(!ready){$('history').textContent='Impossibile caricare lo storico. Premi Aggiorna.'}}
+  finally{busy=false;controls()}
 }
-$('signup').onclick=async()=>{if(!configured)return init();const {error}=await supabase.auth.signUp({email:$('email').value,password:$('password').value});msg('authmsg',error?error.message:'Controlla la tua email per confermare la registrazione.')};
-$('signin').onclick=async()=>{if(!configured)return init();const {error}=await supabase.auth.signInWithPassword({email:$('email').value,password:$('password').value});msg('authmsg',error?error.message:'Accesso effettuato.')};
-$('logout').onclick=async()=>{await supabase.auth.signOut();logged(false)};
-$('carSelect').onchange=async()=>{selectedId=$('carSelect').value;await loadVehicles()};
-$('carForm').onsubmit=async e=>{e.preventDefault();msg('carmessage');const name=$('carName').value.trim(),plate=$('plate').value.trim().toUpperCase();
- const {data,error}=await supabase.from('vehicles').insert({user_id:currentUser.id,name,plate:plate||null}).select('id').single();
- if(error){msg('carmessage',error.message);return}selectedId=data.id;$('carName').value='';$('plate').value='';await loadVehicles()};
-$('entryForm').onsubmit=async e=>{e.preventDefault();msg('entrymsg');if(!selectedId){msg('entrymsg','Aggiungi o seleziona prima un’auto.');return}
- const km=Number($('km').value);if(!Number.isSafeInteger(km)||km<0){msg('entrymsg','Inserisci un numero intero valido.');return}
- if(rows.length&&km<rows[0].odometer_km){msg('entrymsg','La lettura è inferiore all’ultima registrata per questa auto. Controlla il valore.');return}
- const {error}=await supabase.from('readings').insert({user_id:currentUser.id,vehicle_id:selectedId,odometer_km:km});
- if(error){msg('entrymsg',error.message);return}$('km').value='';await loadReadings()};
-$('refresh').onclick=()=>loadVehicles();init();
-if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js'));
+function assertChanged(result){if(result.error)throw result.error;if(!result.data)throw Error('Elemento non trovato. Aggiorna e riprova.')}
+function openEdit(type,value){
+  if(busy||!ready)return;edit={type,id:value.id,vehicle:selectedId,owner:user.id};
+  msg('editError');msg('editTitle',type==='car'?'Modifica auto':'Modifica lettura');
+  $('editCarFields').classList.toggle('hidden',type!=='car');$('editReadingFields').classList.toggle('hidden',type!=='reading');
+  $('editName').required=type==='car';$('editKm').required=type==='reading';
+  $('editName').disabled=$('editPlate').disabled=type!=='car';$('editKm').disabled=type!=='reading';
+  $('editName').value=type==='car'?value.name:'';$('editPlate').value=type==='car'?value.plate||'':'';
+  $('editKm').value=type==='reading'?value.odometer_km:'';msg('editDate',type==='reading'?'Data e ora originali: '+dateFmt(value.recorded_at):'');
+  $('editDialog').showModal();
+}
+$('cancelEdit').onclick=()=>$('editDialog').close();
+$('editDialog').addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+$('editDialog').addEventListener('close',()=>{edit=null;msg('editError')});
+$('editCar').onclick=()=>{if(car())openEdit('car',car())};
+$('editForm').onsubmit=e=>{
+  e.preventDefault();const target=edit;if(!target)return;
+  run(async()=>{
+    if(target.owner!==user.id||target.vehicle!==selectedId)throw Error('Veicolo cambiato. Chiudi e riprova.');
+    if(target.type==='car'){
+      const name=$('editName').value.trim(),plate=$('editPlate').value.trim().toUpperCase();
+      if(!name)throw Error('Inserisci il nome dell’auto.');
+      assertChanged(await supabase.from('vehicles').update({name,plate:plate||null}).eq('id',target.id).eq('user_id',target.owner).select('id').maybeSingle());
+      $('editDialog').close();msg('carSuccess','Auto modificata.');await loadVehicles();
+    }else{
+      const raw=$('editKm').value;if(!validKm(raw))throw Error('Inserisci un numero intero valido.');
+      const current=await allRows('readings','id,odometer_km,recorded_at',target.owner,{vehicle_id:target.vehicle});
+      const i=current.findIndex(r=>r.id===target.id);if(i<0)throw Error('Lettura non più disponibile.');
+      const km=Number(raw),older=current[i+1],newer=current[i-1];
+      if((older&&km<Number(older.odometer_km))||(newer&&km>Number(newer.odometer_km)))throw Error('Il valore deve rispettare l’ordine del contachilometri: '+(older?'minimo '+fmt(older.odometer_km)+' km':'nessun minimo oltre 0')+(newer?', massimo '+fmt(newer.odometer_km)+' km': '')+'.');
+      assertChanged(await supabase.from('readings').update({odometer_km:km}).eq('id',target.id).eq('vehicle_id',target.vehicle).eq('user_id',target.owner).select('id').maybeSingle());
+      $('editDialog').close();msg('entrySuccess','Lettura modificata.');await loadReadings();
+    }
+  },'editError');
+};
+$('deleteCar').onclick=()=>{
+  const v=car(),owner=user?.id;if(!v||busy||!ready)return;
+  if(!confirm('Eliminare “'+v.name+'” e TUTTE le sue letture? La cancellazione è definitiva.'))return;
+  resetMessages();run(async()=>{
+    assertChanged(await supabase.from('vehicles').delete().eq('id',v.id).eq('user_id',owner).select('id').maybeSingle());
+    selectedId=null;rows=[];msg('carSuccess','Auto eliminata.');await loadVehicles();
+  },'carmessage');
+};
+function deleteReading(r){
+  const owner=user?.id,vehicle=selectedId;if(busy||!ready)return;
+  if(!confirm('Eliminare la lettura di '+fmt(r.odometer_km)+' km del '+dateFmt(r.recorded_at)+'? Il totale verrà ricalcolato.'))return;
+  resetMessages();run(async()=>{
+    assertChanged(await supabase.from('readings').delete().eq('id',r.id).eq('vehicle_id',vehicle).eq('user_id',owner).select('id').maybeSingle());
+    msg('entrySuccess','Lettura eliminata.');await loadReadings();
+  },'entrymsg');
+}
+$('carForm').onsubmit=e=>{
+  e.preventDefault();resetMessages();const name=$('carName').value.trim(),plate=$('plate').value.trim().toUpperCase(),owner=user?.id;
+  run(async()=>{
+    if(!name)throw Error('Inserisci il nome dell’auto.');
+    const result=await supabase.from('vehicles').insert({user_id:owner,name,plate:plate||null}).select('id').single();assertChanged(result);
+    selectedId=result.data.id;$('carForm').reset();$('addCarDetails').open=false;msg('carSuccess','Auto aggiunta.');await loadVehicles();
+  },'carmessage');
+};
+$('entryForm').onsubmit=e=>{
+  e.preventDefault();resetMessages();const raw=$('km').value,vehicle=selectedId,owner=user?.id;
+  run(async()=>{
+    if(!vehicle||!validKm(raw))throw Error('Seleziona un’auto e inserisci un numero intero valido.');
+    const latest=await supabase.from('readings').select('odometer_km').eq('user_id',owner).eq('vehicle_id',vehicle).order('recorded_at',{ascending:false}).limit(1).maybeSingle();
+    if(latest.error)throw latest.error;const km=Number(raw);
+    if(latest.data&&km<Number(latest.data.odometer_km))throw Error('La lettura è inferiore all’ultima registrata ('+fmt(latest.data.odometer_km)+' km).');
+    const {error}=await supabase.from('readings').insert({user_id:owner,vehicle_id:vehicle,odometer_km:km});if(error)throw error;
+    $('entryForm').reset();msg('entrySuccess','Lettura salvata.');await loadReadings();
+  },'entrymsg');
+};
+$('carSelect').onchange=()=>{selectedId=$('carSelect').value;resetMessages();$('entryForm').reset();renderCars();run(loadReadings,'entrymsg')};
+$('refresh').onclick=()=>{resetMessages();run(loadVehicles,'entrymsg')};
+function sessionChanged(session){
+  const next=session?.user||null;if(next?.id===user?.id)return;
+  user=next;epoch++;vehicles=[];rows=[];selectedId=null;ready=false;resetMessages();
+  if($('editDialog').open)$('editDialog').close();
+  $('auth').classList.toggle('hidden',!!user);$('app').classList.toggle('hidden',!user);$('logout').classList.toggle('hidden',!user);msg('status',user?'Connesso':'Non connesso');
+  $('carForm').reset();$('entryForm').reset();renderCars();render();
+  if(user){const gen=epoch;const start=()=>{if(gen!==epoch||!user)return;if(busy){setTimeout(start,50);return}run(loadVehicles,'carmessage')};setTimeout(start,0)}
+}
+$('signup').onclick=async()=>{try{const {error}=await supabase.auth.signUp({email:$('email').value.trim(),password:$('password').value});msg('authmsg',error?error.message:'Controlla la tua email per confermare la registrazione.')}catch(e){msg('authmsg',e.message)}};
+$('signin').onclick=async()=>{try{const {error}=await supabase.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});msg('authmsg',error?error.message:'Accesso effettuato.')}catch(e){msg('authmsg',e.message)}};
+$('logout').onclick=async()=>{const {error}=await supabase.auth.signOut();if(error)msg('carmessage',error.message);else{$('password').value='';sessionChanged(null)}};
+supabase.auth.onAuthStateChange((_event,session)=>sessionChanged(session));
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(console.warn));
 </script></body></html>
