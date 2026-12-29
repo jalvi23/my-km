@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="My Km">
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="icon-192.png"><title>My Km</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1220;--panel:#131e30;--muted:#9aabc2;--line:#26364d;--accent:#70e0b0;--danger:#ff8c8c}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(180deg,#101b2c,var(--bg) 42%);color:#f4f7fb;font:16px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;min-height:100vh}
+main{max-width:620px;margin:auto;padding:22px 16px calc(36px + env(safe-area-inset-bottom))}header{display:flex;justify-content:space-between;align-items:center;margin:10px 0 22px}
+h1{font-size:27px;margin:0;letter-spacing:-.7px}h2{font-size:17px;margin:0 0 14px}.muted{color:var(--muted);font-size:13px}
+.card{background:rgba(19,30,48,.94);border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0;box-shadow:0 10px 28px #0002}
+.hero{background:linear-gradient(135deg,#1b3146,#15283b);padding:22px}.big{font-size:42px;font-weight:750;letter-spacing:-1.5px;margin:6px 0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}.stat{background:#ffffff0a;border-radius:14px;padding:12px}.stat strong{display:block;font-size:21px;margin-top:5px}
+label{display:block;font-size:13px;color:var(--muted);margin:12px 0 7px}input,select{width:100%;background:#0b1422;color:white;border:1px solid var(--line);border-radius:12px;padding:14px;font-size:16px;outline:none}
+button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:15px;cursor:pointer}.primary{background:var(--accent);color:#092016;width:100%;margin-top:14px}.secondary{background:#26364d;color:#eef4fb}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:center}.entry{padding:13px 0;border-bottom:1px solid var(--line)}.entry:last-child{border:0}.entry strong{font-size:17px}.delta{color:var(--accent);font-weight:650}
+.empty{text-align:center;padding:22px;color:var(--muted)}.top-actions{display:flex;gap:8px}.hidden{display:none!important}.error{color:var(--danger);font-size:13px;margin-top:10px;white-space:pre-wrap}
+.notice{font-size:12px;color:var(--muted);line-height:1.5}.pill{border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+.auth{max-width:440px;margin:10vh auto}.smallbtn{padding:8px 10px;font-size:12px}.inlineform{display:grid;grid-template-columns:1fr 1fr;gap:9px}.inlineform button{grid-column:1/-1}
+</style></head>
+<body><main>
+<header><div><h1>My Km <span style="color:var(--accent)">●</span></h1><div class="muted">Il diario dei chilometri delle tue auto</div></div><div class="top-actions"><span id="status" class="pill">Non connesso</span><button id="logout" class="secondary smallbtn hidden">Esci</button></div></header>
+<section id="auth" class="card auth"><h2>Accedi a My Km</h2><p class="muted">Crea un account o accedi per sincronizzare tutte le tue auto tra dispositivi.</p>
+<label for="email">Email</label><input id="email" type="email" autocomplete="email" placeholder="nome@email.it">
+<label for="password">Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Almeno 8 caratteri">
+<button id="signup" class="primary">Crea account</button><button id="signin" class="secondary" style="width:100%;margin-top:9px">Accedi</button><div id="authmsg" class="error"></div></section>
+<section id="app" class="hidden">
+<div class="card"><div class="row"><h2>Le mie auto</h2><span class="pill" id="carCount">0 auto</span></div>
+<label for="carSelect">Seleziona veicolo</label><select id="carSelect"></select>
+<div id="carInfo" class="muted" style="margin-top:8px"></div>
+<details style="margin-top:16px"><summary style="cursor:pointer;color:var(--accent);font-weight:700">＋ Aggiungi un'auto</summary>
+<form id="carForm" class="inlineform" style="margin-top:10px"><div><label for="carName">Nome / modello</label><input id="carName" placeholder="Es. Fiat 500" required maxlength="60"></div><div><label for="plate">Targa (facoltativa)</label><input id="plate" placeholder="AB123CD" maxlength="12"></div><button class="primary" type="submit">Salva auto</button></form><div id="carmessage" class="error"></div></details>
+</div>
+<div class="card hero"><div class="muted">Ultima lettura del veicolo selezionato</div><div class="big" id="latest">— km</div><div class="muted" id="latestDate">Nessuna lettura ancora</div>
+<div class="grid"><div class="stat"><div class="muted">Percorsi registrati</div><strong id="total">0 km</strong></div><div class="stat"><div class="muted">Letture salvate</div><strong id="count">0</strong></div></div></div>
+<div class="card"><h2>Registra una lettura</h2><form id="entryForm"><label for="km">Chilometri indicati sul contachilometri</label><input id="km" type="number" min="0" step="1" inputmode="numeric" placeholder="Es. 48750" required><button class="primary" type="submit">Salva lettura</button></form>
+<div class="notice" style="margin-top:10px">Data e ora vengono aggiunte automaticamente. I chilometri percorsi vengono calcolati separatamente per ogni auto.</div><div id="entrymsg" class="error"></div></div>
+<div class="card"><div class="row"><h2>Storico letture</h2><button id="refresh" class="secondary smallbtn">Aggiorna</button></div><div id="history"><div class="empty">Caricamento…</div></div></div>
+<p class="notice">Le auto e le letture sono salvate nel cloud sul tuo account. La data/ora è generata dal database e mostrata nel fuso orario locale.</p>
+</section></main>
+<script type="module">
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+const SUPABASE_URL='https://nqnarmmrtygooezwaqqm.supabase.co', SUPABASE_ANON_KEY='sb_publishable_p_hdXod0fBVI1QU6AGzJdQ_GCgJ_Ws2';
+const configured=true;
+const $=id=>document.getElementById(id);let supabase,currentUser,vehicles=[],selectedId=null,rows=[];
+function msg(id,t=''){ $(id).textContent=t } function fmt(n){return new Intl.NumberFormat('it-IT').format(n)}
+function dateFmt(v){return new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v))}
+function logged(on){$('auth').classList.toggle('hidden',on);$('app').classList.toggle('hidden',!on);$('logout').classList.toggle('hidden',!on);$('status').textContent=on?'Connesso':'Non connesso'}
+async function loadVehicles(){
+ const {data,error}=await supabase.from('vehicles').select('id,name,plate,created_at').order('created_at',{ascending:true});
+ if(error){msg('carmessage',error.message);return}
+ vehicles=data||[];$('carCount').textContent=vehicles.length+' '+(vehicles.length===1?'auto':'auto');
+ $('carSelect').innerHTML='';vehicles.forEach(v=>{const o=document.createElement('option');o.value=v.id;o.textContent=v.name+(v.plate?' · '+v.plate:'');$('carSelect').append(o)});
+ if(!vehicles.length){selectedId=null;$('carInfo').textContent='Aggiungi la tua prima auto per iniziare.';render();return}
+ if(!vehicles.some(v=>v.id===selectedId))selectedId=vehicles[0].id;
+ $('carSelect').value=selectedId;const v=vehicles.find(x=>x.id===selectedId);$('carInfo').textContent=v.plate?'Targa: '+v.plate:'';
+ await loadReadings();
+}
+async function loadReadings(){
+ if(!selectedId){rows=[];render();return}
+ const {data,error}=await supabase.from('readings').select('id,odometer_km,recorded_at').eq('vehicle_id',selectedId).order('recorded_at',{ascending:false});
+ if(error){msg('entrymsg',error.message);return}rows=data||[];render();
+}
+function render(){
+ const latest=rows[0];$('latest').textContent=latest?fmt(latest.odometer_km)+' km':'— km';$('latestDate').textContent=latest?dateFmt(latest.recorded_at):'Nessuna lettura ancora';
+ const asc=[...rows].reverse(),total=asc.length>1?asc[asc.length-1].odometer_km-asc[0].odometer_km:0;
+ $('total').textContent=fmt(Math.max(0,total))+' km';$('count').textContent=rows.length;$('history').innerHTML='';
+ if(!rows.length){$('history').innerHTML='<div class="empty">Nessuna lettura per questa auto. Inserisci il primo valore.</div>';return}
+ rows.forEach((r,i)=>{const older=rows[i+1],diff=older?r.odometer_km-older.odometer_km:null,div=document.createElement('div');div.className='entry row';
+ const left=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('div');strong.textContent=fmt(r.odometer_km)+' km';small.className='muted';small.textContent=dateFmt(r.recorded_at);left.append(strong,small);
+ const right=document.createElement('div');right.className='delta';right.textContent=diff===null?'Prima lettura':(diff>=0?'+':'')+fmt(diff)+' km';div.append(left,right);$('history').append(div)});
+}
+async function init(){if(!configured){msg('authmsg','Configura URL e chiave Supabase seguendo il file README incluso nel progetto.');return}
+ supabase=createClient(SUPABASE_URL,SUPABASE_ANON_KEY);const {data:{session}}=await supabase.auth.getSession();
+ if(session){currentUser=session.user;logged(true);await loadVehicles()}
+ supabase.auth.onAuthStateChange(async(_e,s)=>{currentUser=s?.user||null;logged(!!currentUser);if(currentUser)setTimeout(()=>loadVehicles(),0)});
+}
+$('signup').onclick=async()=>{if(!configured)return init();const {error}=await supabase.auth.signUp({email:$('email').value,password:$('password').value});msg('authmsg',error?error.message:'Controlla la tua email per confermare la registrazione.')};
+$('signin').onclick=async()=>{if(!configured)return init();const {error}=await supabase.auth.signInWithPassword({email:$('email').value,password:$('password').value});msg('authmsg',error?error.message:'Accesso effettuato.')};
+$('logout').onclick=async()=>{await supabase.auth.signOut();logged(false)};
+$('carSelect').onchange=async()=>{selectedId=$('carSelect').value;await loadVehicles()};
+$('carForm').onsubmit=async e=>{e.preventDefault();msg('carmessage');const name=$('carName').value.trim(),plate=$('plate').value.trim().toUpperCase();
+ const {data,error}=await supabase.from('vehicles').insert({user_id:currentUser.id,name,plate:plate||null}).select('id').single();
+ if(error){msg('carmessage',error.message);return}selectedId=data.id;$('carName').value='';$('plate').value='';await loadVehicles()};
+$('entryForm').onsubmit=async e=>{e.preventDefault();msg('entrymsg');if(!selectedId){msg('entrymsg','Aggiungi o seleziona prima un’auto.');return}
+ const km=Number($('km').value);if(!Number.isSafeInteger(km)||km<0){msg('entrymsg','Inserisci un numero intero valido.');return}
+ if(rows.length&&km<rows[0].odometer_km){msg('entrymsg','La lettura è inferiore all’ultima registrata per questa auto. Controlla il valore.');return}
+ const {error}=await supabase.from('readings').insert({user_id:currentUser.id,vehicle_id:selectedId,odometer_km:km});
+ if(error){msg('entrymsg',error.message);return}$('km').value='';await loadReadings()};
+$('refresh').onclick=()=>loadVehicles();init();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js'));
+</script></body></html>
