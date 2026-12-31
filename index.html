@@ -29,6 +29,7 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 .fleetItem[aria-pressed=true]{color:var(--accent)}.fleetItem[aria-pressed=true] i{background:var(--accent)}
 #selectedSummary{margin-top:12px}#total{font-weight:700;font-size:21px}#last{margin-top:4px}
 #trash summary{cursor:pointer;font-weight:700;list-style:none}#trash summary::-webkit-details-marker{display:none}#trash summary .pill{font-weight:500}#trash .expiry{color:#f7c878;font-size:12px;margin-top:8px}#trash .notice{margin:12px 0}
+.trip-title{overflow-wrap:anywhere;white-space:pre-wrap}.trip-route{font-size:14px;margin-top:4px;color:var(--muted)}#tripName,#editTripName{width:100%}.entry .row>div:first-child{min-width:0}
 </style></head>
 <body><main>
 <header><div><h1>My Km <span style="color:var(--accent)">●</span></h1><div class="muted">Il diario dei chilometri delle tue auto</div></div><div class="top-actions"><span id="status" class="pill">Non connesso</span><button id="logout" class="secondary smallbtn hidden">Esci</button></div></header>
@@ -52,6 +53,7 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 </div>
 <div class="card"><h2 id="phase"></h2><div class="muted" id="origin"></div>
 <form id="entryForm"><label for="km" id="kmLabel"></label><input id="km" type="number" min="0" step="1" inputmode="numeric" placeholder="Es. 48750" required>
+<label for="tripName">Nome del viaggio (facoltativo)</label><input id="tripName" type="text" maxlength="80" placeholder="Es. Casa – lavoro" autocomplete="off">
 <div class="success" id="preview" aria-live="polite"></div><button id="submitTrip" class="primary"></button></form>
 <div class="actions" id="current"></div>
 <div class="notice" style="margin-top:12px">Data e ora automatiche. Contano solo i viaggi che inizi e termini con il tuo account.</div>
@@ -68,7 +70,7 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 
 
 </section></main>
-<dialog id="editDialog" aria-labelledby="editTitle"><form id="editForm"><h2 id="editTitle"></h2><div id="editCarFields"><label for="editName">Nome / modello</label><input id="editName" maxlength="60"><label for="editPlate">Targa (facoltativa)</label><input id="editPlate" maxlength="12"></div><div id="editReadingFields"><label for="editKm" id="editLabel"></label><input id="editKm" type="number" step="1" min="0" inputmode="numeric"><div id="endFields"><label for="editEnd">Arrivo (km)</label><input type="number" id="editEnd" min="0" step="1" inputmode="numeric"></div><p class="notice" id="editDate"></p></div><div class="error" role="alert" id="editError"></div><div class="actions"><button type="button" class="secondary" id="cancelEdit">Annulla</button><button type="submit" class="primary" id="saveEdit">Salva modifiche</button></div></form></dialog>
+<dialog id="editDialog" aria-labelledby="editTitle"><form id="editForm"><h2 id="editTitle"></h2><div id="editCarFields"><label for="editName">Nome / modello</label><input id="editName" maxlength="60"><label for="editPlate">Targa (facoltativa)</label><input id="editPlate" maxlength="12"></div><div id="editReadingFields"><div id="editTripNameFields"><label for="editTripName">Nome del viaggio (facoltativo)</label><input id="editTripName" maxlength="80" placeholder="Es. Casa – lavoro"></div><label for="editKm" id="editLabel"></label><input id="editKm" type="number" step="1" min="0" inputmode="numeric"><div id="endFields"><label for="editEnd">Arrivo (km)</label><input type="number" id="editEnd" min="0" step="1" inputmode="numeric"></div><p class="notice" id="editDate"></p></div><div class="error" role="alert" id="editError"></div><div class="actions"><button type="button" class="secondary" id="cancelEdit">Annulla</button><button type="submit" class="primary" id="saveEdit">Salva modifiche</button></div></form></dialog>
 <script type="module">
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 const SUPABASE_URL='https://nqnarmmrtygooezwaqqm.supabase.co', SUPABASE_ANON_KEY='sb_publishable_p_hdXod0fBVI1QU6AGzJdQ_GCgJ_Ws2';
@@ -80,10 +82,11 @@ const fmt=n=>new Intl.NumberFormat('it-IT').format(n);
 const dateFmt=v=>new Intl.DateTimeFormat('it-IT',{dateStyle:'medium',timeStyle:'short'}).format(new Date(v));
 const car=()=>vehicles.find(v=>v.id===selectedId);
 const validKm=v=>v.trim()!==''&&Number.isSafeInteger(Number(v))&&Number(v)>=0;
+const tripName=v=>{const name=v.trim();if(name.length>80)throw Error('Il nome del viaggio può avere al massimo 80 caratteri.');return name||null};
 function controls(){
   $('app').querySelectorAll('button,input,select').forEach(el=>el.disabled=busy);
   $('editCar').disabled=$('deleteCar').disabled=busy||!car()||!ready;
-  $('km').disabled=$('entryForm').querySelector('button').disabled=busy||!car()||!ready;
+  $('tripName').disabled=$('km').disabled=$('entryForm').querySelector('button').disabled=busy||!car()||!ready;
   $('history').querySelectorAll('button').forEach(b=>b.disabled=busy||!ready);
   $('trashList').querySelectorAll('button').forEach(b=>b.disabled=busy||!ready);
   $('saveEdit').disabled=$('cancelEdit').disabled=busy;
@@ -121,8 +124,8 @@ async function loadReadings(){
   ready=false;rows=[];fleetRows=[];trashRows=[];render();
   if(!owner||!vehicle){ready=true;render();return}
   const [data,trashData]=await Promise.all([
-    allRows('readings','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at',owner),
-    allRows('mykm_trip_trash','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at,deleted_at,expires_at',owner)
+    allRows('readings','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at,trip_name',owner),
+    allRows('mykm_trip_trash','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at,deleted_at,expires_at,trip_name',owner)
   ]);
   if(epoch!==gen||selectedId!==vehicle)return;
   trashRows=trashData;fleetRows=data;rows=data.filter(r=>r.vehicle_id===vehicle);ready=true;render();
@@ -132,6 +135,7 @@ const distance=r=>r.odometer_km-r.start_km;
 function guarded(q,r){
   q=q.eq('id',r.id).eq('vehicle_id',selectedId).eq('user_id',user.id).eq('odometer_km',r.odometer_km);
   q=r.start_km==null?q.is('start_km',null):q.eq('start_km',r.start_km);
+  q=r.trip_name==null?q.is('trip_name',null):q.eq('trip_name',r.trip_name);
   return r.ended_at?q.eq('ended_at',r.ended_at):q.is('ended_at',null);
 }
 function preview(){
@@ -174,7 +178,8 @@ function renderTrash(){
   if(!shown.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=ready?'Il cestino è vuoto.':'Caricamento…';list.append(empty);return}
   for(const r of shown){
     const v=vehicles.find(v=>v.id===r.vehicle_id),d=document.createElement('div');d.className='entry';
-    const title=document.createElement('strong');title.textContent=v?.name||'Veicolo non disponibile';
+    const title=document.createElement('strong');title.className='trip-title';title.textContent=r.trip_name||'Viaggio senza nome';
+    const vehicleName=document.createElement('div');vehicleName.className='muted';vehicleName.textContent=v?.name||'Veicolo non disponibile';
     const detail=document.createElement('div');detail.textContent=r.ended_at?fmt(r.start_km)+' → '+fmt(r.odometer_km)+' km · '+fmt(distance(r))+' km':'Viaggio in corso · partenza '+fmt(r.start_km)+' km';
     const dates=document.createElement('div');dates.className='muted';dates.textContent=dateFmt(r.recorded_at)+(r.ended_at?' – '+dateFmt(r.ended_at):'');
     const expiry=document.createElement('div');expiry.className='expiry';const days=Math.ceil((Date.parse(r.expires_at)-now)/86400000);
@@ -190,7 +195,7 @@ function renderTrash(){
         msg('trashSuccess','Viaggio ripristinato. Totali aggiornati.');await loadReadings();
       },'trashError');
     };
-    actions.append(restore);d.append(title,detail,dates,expiry,actions);list.append(d);
+    actions.append(restore);d.append(title,vehicleName,detail,dates,expiry,actions);list.append(d);
   }
 }
 $('refreshTrash').onclick=()=>{resetMessages();run(loadVehicles,'trashError')};
@@ -202,12 +207,12 @@ function render(){
   const open=active(), done=rows.filter(completed), old=rows.filter(r=>r.start_km==null);
   msg('total',ready?fmt(done.reduce((sum,r)=>sum+distance(r),0))+' km':'—');
   msg('count',done.length+(done.length===1?' viaggio':' viaggi'));
-  msg('last',done.length?'Ultimo viaggio · '+fmt(distance(done[0]))+' km · '+dateFmt(done[0].ended_at):'Nessun viaggio concluso');
+  msg('last',done.length?'Ultimo viaggio · '+(done[0].trip_name?done[0].trip_name+' · ':'')+fmt(distance(done[0]))+' km · '+dateFmt(done[0].ended_at):'Nessun viaggio concluso');
   msg('phase',open?'Viaggio in corso':'Nuovo viaggio');
   msg('origin',open?'Partenza · '+fmt(open.start_km)+' km · '+dateFmt(open.recorded_at):'Quando sali, leggi il contachilometri della tua auto.');
   msg('kmLabel',open?'Contachilometri all’arrivo (km)':'Contachilometri alla partenza (km)');
   msg('submitTrip',open?'Termina viaggio':'Inizia viaggio');
-  $('entryForm').reset();preview();
+  $('entryForm').reset();$('tripName').value=open?.trip_name||'';preview();
   for(const id of ['history','legacy','current'])$(id).replaceChildren();
   $('archive').hidden=!old.length;
   if(!done.length)msg('history',ready?'Qui troverai i tuoi viaggi conclusi.':'Caricamento…');
@@ -224,13 +229,16 @@ function render(){
     const div=document.createElement('div');div.className='entry';
     const line=document.createElement('div');line.className='row';
     const left=document.createElement('div'),strong=document.createElement('strong'),small=document.createElement('div');
-    strong.textContent=legacy?fmt(r.odometer_km)+' km':fmt(r.start_km)+' → '+fmt(r.odometer_km)+' km';
-    small.className='muted';small.textContent=dateFmt(r.recorded_at)+(r.ended_at?' – '+dateFmt(r.ended_at):'');left.append(strong,small);
+    const route=legacy?fmt(r.odometer_km)+' km':fmt(r.start_km)+' → '+fmt(r.odometer_km)+' km';
+    strong.className='trip-title';strong.textContent=!legacy&&r.trip_name?r.trip_name:route;
+    left.append(strong);
+    if(!legacy&&r.trip_name){const routeLine=document.createElement('div');routeLine.className='trip-route';routeLine.textContent=route;left.append(routeLine)}
+    small.className='muted';small.textContent=dateFmt(r.recorded_at)+(r.ended_at?' – '+dateFmt(r.ended_at):'');left.append(small);
     const right=document.createElement('div');right.className='delta';right.style.whiteSpace='nowrap';right.textContent=legacy?'':fmt(distance(r))+' km';line.append(left,right);
 
     const actions=document.createElement('div');actions.className='actions';
     for(const [name,cls,fn] of [['Modifica','secondary',()=>openEdit('reading',r)],[r===open?'Annulla viaggio':legacy?'Elimina':'Cestina','danger',()=>deleteReading(r)]]){
-      const b=document.createElement('button');b.type='button';b.className=cls+' smallbtn';b.textContent=name;b.setAttribute('aria-label',name+' lettura '+fmt(r.odometer_km)+' km del '+dateFmt(r.recorded_at));b.onclick=fn;actions.append(b);
+      const b=document.createElement('button');b.type='button';b.className=cls+' smallbtn';b.textContent=name;b.setAttribute('aria-label',name+' '+(legacy?'lettura':(r.trip_name||'viaggio'))+' '+fmt(r.odometer_km)+' km del '+dateFmt(r.recorded_at));b.onclick=fn;actions.append(b);
     }
     if(r===open){$('current').append(...actions.children);return}div.append(line,actions);$(legacy?'legacy':'history').append(div);
   });controls();
@@ -246,6 +254,9 @@ function openEdit(type,value){
   if(busy||!ready)return;edit={value,type,id:value.id,vehicle:selectedId,owner:user.id};
   msg('editError');msg('editTitle',type==='car'?'Modifica auto':value.start_km==null?'Modifica lettura':'Modifica viaggio');
   $('editCarFields').classList.toggle('hidden',type!=='car');$('editReadingFields').classList.toggle('hidden',type!=='reading');
+  const namedTrip=type==='reading'&&value.start_km!=null;
+  $('editTripNameFields').hidden=!namedTrip;$('editTripName').disabled=!namedTrip;
+  $('editTripName').value=namedTrip?(value.trip_name||''):'';
   $('editName').required=type==='car';$('editKm').required=type==='reading';
   $('editName').disabled=$('editPlate').disabled=type!=='car';$('editKm').disabled=type!=='reading';
   $('editName').value=type==='car'?value.name:'';$('editPlate').value=type==='car'?value.plate||'':'';
@@ -273,7 +284,7 @@ $('editForm').onsubmit=e=>{
       const r=target.value,end=r.ended_at?$('editEnd').value:raw;
       if(!validKm(end)||+end<+raw)throw Error('L’arrivo deve essere almeno pari alla partenza.');
       const patch={odometer_km:+end};
-      if(r.start_km!=null)patch.start_km=+raw;
+      if(r.start_km!=null){patch.start_km=+raw;patch.trip_name=tripName($('editTripName').value)}
       assertChanged(await guarded(supabase.from('readings').update(patch),r).select('id').maybeSingle());
       $('editDialog').close();msg('entrySuccess','Modifica salvata.');await loadReadings();
 
@@ -322,9 +333,10 @@ $('entryForm').onsubmit=e=>{
   const r=active(),km=+raw;
   if(r&&km<r.start_km)return msg('entrymsg','L’arrivo non può essere inferiore alla partenza.');
   run(async()=>{
+    const name=tripName($('tripName').value);
     const table=supabase.from('readings');
-    const q=r?guarded(table.update({odometer_km:km,ended_at:'now'}),r)
-      :table.insert({user_id:owner,vehicle_id:vehicle,start_km:km,odometer_km:km});
+    const q=r?guarded(table.update({odometer_km:km,ended_at:'now',trip_name:name}),r)
+      :table.insert({user_id:owner,vehicle_id:vehicle,start_km:km,odometer_km:km,trip_name:name});
     assertChanged(await q.select('id').maybeSingle());
     msg('entrySuccess',r?'Viaggio salvato · '+fmt(km-r.start_km)+' km':'Partenza salvata. Puoi chiudere l’app.');
     await loadReadings();
