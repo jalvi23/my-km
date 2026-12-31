@@ -28,6 +28,7 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 .track i{display:block;height:100%;background:#89b9ec;border-radius:5px}
 .fleetItem[aria-pressed=true]{color:var(--accent)}.fleetItem[aria-pressed=true] i{background:var(--accent)}
 #selectedSummary{margin-top:12px}#total{font-weight:700;font-size:21px}#last{margin-top:4px}
+#trash summary{cursor:pointer;font-weight:700;list-style:none}#trash summary::-webkit-details-marker{display:none}#trash summary .pill{font-weight:500}#trash .expiry{color:#f7c878;font-size:12px;margin-top:8px}#trash .notice{margin:12px 0}
 </style></head>
 <body><main>
 <header><div><h1>My Km <span style="color:var(--accent)">●</span></h1><div class="muted">Il diario dei chilometri delle tue auto</div></div><div class="top-actions"><span id="status" class="pill">Non connesso</span><button id="logout" class="secondary smallbtn hidden">Esci</button></div></header>
@@ -56,6 +57,10 @@ button{border:0;border-radius:13px;padding:14px 16px;font-weight:700;font-size:1
 <div class="notice" style="margin-top:12px">Data e ora automatiche. Contano solo i viaggi che inizi e termini con il tuo account.</div>
 <div id="entrymsg" class="error" role="alert"></div><div id="entrySuccess" class="success" role="status"></div></div>
 <div class="card"><div class="row"><h2>I miei viaggi</h2><button id="refresh" class="secondary smallbtn">Aggiorna</button></div><div id="history"></div></div>
+<details class="card" id="trash"><summary class="row"><span>Cestino dei viaggi</span><span class="pill" id="trashCount">0</span></summary>
+<p class="notice">I viaggi cancellati di tutti i mezzi non contano nei totali. Puoi ripristinarli entro 15 giorni; alla scadenza vengono eliminati automaticamente.</p>
+<div id="trashList"></div><div id="trashError" class="error" role="alert"></div><div id="trashSuccess" class="success" role="status"></div>
+<button type="button" class="secondary smallbtn" id="refreshTrash">Aggiorna cestino</button></details>
 <details class="card" id="archive"><summary>Letture precedenti</summary><p class="notice">Queste letture non hanno una partenza e un arrivo associati. Sono escluse dal totale.</p><div id="legacy"></div></details>
 
 
@@ -80,10 +85,11 @@ function controls(){
   $('editCar').disabled=$('deleteCar').disabled=busy||!car()||!ready;
   $('km').disabled=$('entryForm').querySelector('button').disabled=busy||!car()||!ready;
   $('history').querySelectorAll('button').forEach(b=>b.disabled=busy||!ready);
+  $('trashList').querySelectorAll('button').forEach(b=>b.disabled=busy||!ready);
   $('saveEdit').disabled=$('cancelEdit').disabled=busy;
   $('signup').disabled=$('signin').disabled=$('logout').disabled=busy;
 }
-function resetMessages(){['carmessage','carSuccess','entrymsg','entrySuccess','editError'].forEach(id=>msg(id))}
+function resetMessages(){['carmessage','carSuccess','entrymsg','entrySuccess','editError','trashError','trashSuccess'].forEach(id=>msg(id))}
 async function allRows(table,fields,owner,filter={}){
   const found=[];const size=500;
   for(let offset=0;;offset+=size){
@@ -112,11 +118,14 @@ async function loadVehicles(){
 }
 async function loadReadings(){
   const owner=user?.id, vehicle=selectedId, gen=epoch;
-  ready=false;rows=[];fleetRows=[];render();
+  ready=false;rows=[];fleetRows=[];trashRows=[];render();
   if(!owner||!vehicle){ready=true;render();return}
-  const data=await allRows('readings','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at',owner);
+  const [data,trashData]=await Promise.all([
+    allRows('readings','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at',owner),
+    allRows('mykm_trip_trash','id,vehicle_id,odometer_km,start_km,ended_at,recorded_at,deleted_at,expires_at',owner)
+  ]);
   if(epoch!==gen||selectedId!==vehicle)return;
-  fleetRows=data;rows=data.filter(r=>r.vehicle_id===vehicle);ready=true;render();
+  trashRows=trashData;fleetRows=data;rows=data.filter(r=>r.vehicle_id===vehicle);ready=true;render();
 }
 const active=()=>rows.find(r=>r.start_km!=null&&!r.ended_at);
 const distance=r=>r.odometer_km-r.start_km;
@@ -130,7 +139,7 @@ function preview(){
   msg('preview',r&&validKm(k)&&+k>=r.start_km?'Questo viaggio · '+fmt(+k-r.start_km)+' km':'');
 }
 $('km').oninput=preview;
-let fleetRows=[];
+let fleetRows=[],trashRows=[];
 const completed=r=>r.start_km!=null&&!!r.ended_at;
 function renderFleet(){
   $('fleet').replaceChildren();
@@ -157,8 +166,39 @@ function renderFleet(){
     $('fleet').append(b);
   }
 }
+function renderTrash(){
+  const list=$('trashList');list.replaceChildren();
+  const now=Date.now();
+  const shown=trashRows.filter(r=>Date.parse(r.expires_at)>now).sort((a,b)=>Date.parse(b.deleted_at)-Date.parse(a.deleted_at));
+  msg('trashCount',ready?String(shown.length):'…');
+  if(!shown.length){const empty=document.createElement('p');empty.className='empty';empty.textContent=ready?'Il cestino è vuoto.':'Caricamento…';list.append(empty);return}
+  for(const r of shown){
+    const v=vehicles.find(v=>v.id===r.vehicle_id),d=document.createElement('div');d.className='entry';
+    const title=document.createElement('strong');title.textContent=v?.name||'Veicolo non disponibile';
+    const detail=document.createElement('div');detail.textContent=r.ended_at?fmt(r.start_km)+' → '+fmt(r.odometer_km)+' km · '+fmt(distance(r))+' km':'Viaggio in corso · partenza '+fmt(r.start_km)+' km';
+    const dates=document.createElement('div');dates.className='muted';dates.textContent=dateFmt(r.recorded_at)+(r.ended_at?' – '+dateFmt(r.ended_at):'');
+    const expiry=document.createElement('div');expiry.className='expiry';const days=Math.ceil((Date.parse(r.expires_at)-now)/86400000);
+    expiry.textContent='Eliminato: '+dateFmt(r.deleted_at)+' · '+(days===1?'Meno di 1 giorno rimasto':days+' giorni rimasti')+' · fino al '+dateFmt(r.expires_at);
+    const actions=document.createElement('div');actions.className='actions';
+    const restore=document.createElement('button');restore.type='button';restore.className='secondary smallbtn';restore.textContent='Ripristina';restore.disabled=busy||!ready;
+    restore.onclick=()=>{
+      if(busy||!ready)return;resetMessages();
+      run(async()=>{
+        const result=await supabase.rpc('mykm_restore_trip',{p_id:r.id});
+        if(result.error)throw result.error;
+        if(!result.data)throw Error('Ripristino non confermato.');
+        msg('trashSuccess','Viaggio ripristinato. Totali aggiornati.');await loadReadings();
+      },'trashError');
+    };
+    actions.append(restore);d.append(title,detail,dates,expiry,actions);list.append(d);
+  }
+}
+$('refreshTrash').onclick=()=>{resetMessages();run(loadVehicles,'trashError')};
+$('trash').addEventListener('toggle',()=>{if($('trash').open)renderTrash()});
+window.addEventListener('focus',()=>{if(user&&!busy&&ready)renderTrash()});
+setInterval(()=>{if(user&&ready&&!busy)renderTrash()},60000);
 function render(){
-  renderFleet();
+  renderFleet();renderTrash();
   const open=active(), done=rows.filter(completed), old=rows.filter(r=>r.start_km==null);
   msg('total',ready?fmt(done.reduce((sum,r)=>sum+distance(r),0))+' km':'—');
   msg('count',done.length+(done.length===1?' viaggio':' viaggi'));
@@ -189,7 +229,7 @@ function render(){
     const right=document.createElement('div');right.className='delta';right.style.whiteSpace='nowrap';right.textContent=legacy?'':fmt(distance(r))+' km';line.append(left,right);
 
     const actions=document.createElement('div');actions.className='actions';
-    for(const [name,cls,fn] of [['Modifica','secondary',()=>openEdit('reading',r)],[r===open?'Annulla viaggio':'Elimina','danger',()=>deleteReading(r)]]){
+    for(const [name,cls,fn] of [['Modifica','secondary',()=>openEdit('reading',r)],[r===open?'Annulla viaggio':legacy?'Elimina':'Cestina','danger',()=>deleteReading(r)]]){
       const b=document.createElement('button');b.type='button';b.className=cls+' smallbtn';b.textContent=name;b.setAttribute('aria-label',name+' lettura '+fmt(r.odometer_km)+' km del '+dateFmt(r.recorded_at));b.onclick=fn;actions.append(b);
     }
     if(r===open){$('current').append(...actions.children);return}div.append(line,actions);$(legacy?'legacy':'history').append(div);
@@ -246,7 +286,10 @@ $('editForm').onsubmit=e=>{
 };
 $('deleteCar').onclick=()=>{
   const v=car(),owner=user?.id;if(!v||busy||!ready)return;
-  if(!confirm('Eliminare “'+v.name+'” e tutti i suoi viaggi e le letture? La cancellazione è definitiva.'))return;
+  if(fleetRows.some(r=>r.vehicle_id===v.id&&r.start_km!=null)||trashRows.some(r=>r.vehicle_id===v.id&&Date.parse(r.expires_at)>Date.now())){
+    msg('carmessage','Per eliminare questa auto, sposta prima tutti i suoi viaggi nel cestino e attendi la scadenza dei 15 giorni.');return;
+  }
+  if(!confirm('Eliminare “'+v.name+'” e le eventuali letture precedenti? La cancellazione è definitiva.'))return;
   resetMessages();run(async()=>{
     assertChanged(await supabase.from('vehicles').delete().eq('id',v.id).eq('user_id',owner).select('id').maybeSingle());
     selectedId=null;rows=[];msg('carSuccess','Auto eliminata.');await loadVehicles();
@@ -255,10 +298,11 @@ $('deleteCar').onclick=()=>{
 function deleteReading(r){
   const owner=user?.id,vehicle=selectedId;if(busy||!ready)return;
   const what=r.start_km==null?'la lettura':r.ended_at?'il viaggio':'il viaggio in corso';
-  if(!confirm('Eliminare '+what+' del '+dateFmt(r.recorded_at)+'? La cancellazione è definitiva.'))return;
+  const isTrip=r.start_km!=null;
+  if(!confirm(isTrip?'Spostare '+what+' del '+dateFmt(r.recorded_at)+' nel cestino? Potrai recuperarlo entro 15 giorni.':'Eliminare '+what+' del '+dateFmt(r.recorded_at)+'? La cancellazione della vecchia lettura è definitiva.'))return;
   resetMessages();run(async()=>{
     assertChanged(await guarded(supabase.from('readings').delete(),r).select('id').maybeSingle());
-    msg('entrySuccess','Cancellazione completata.');await loadReadings();
+    msg('entrySuccess',isTrip?'Viaggio spostato nel cestino. Totali aggiornati.':'Lettura eliminata.');await loadReadings();
 
 
 
@@ -296,7 +340,7 @@ $('carSelect').onchange=()=>{selectedId=$('carSelect').value;resetMessages();$('
 $('refresh').onclick=()=>{resetMessages();run(loadVehicles,'entrymsg')};
 function sessionChanged(session){
   const next=session?.user||null;if(next?.id===user?.id)return;
-  fleetRows=[];user=next;epoch++;vehicles=[];rows=[];selectedId=null;ready=false;resetMessages();
+  fleetRows=[];trashRows=[];user=next;epoch++;vehicles=[];rows=[];selectedId=null;ready=false;resetMessages();
   if($('editDialog').open)$('editDialog').close();
   $('auth').classList.toggle('hidden',!!user);$('app').classList.toggle('hidden',!user);$('logout').classList.toggle('hidden',!user);msg('status',user?'Connesso':'Non connesso');
   $('carForm').reset();$('entryForm').reset();renderCars();render();
